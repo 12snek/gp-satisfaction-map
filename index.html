@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GP Satisfaction by LSOA — England 2025</title>
+<meta name="description" content="An interactive choropleth map of GP patient satisfaction across all 33,755 Lower Layer Super Output Areas in England, from the NHS GP Patient Survey 2025.">
+<meta property="og:title" content="GP Satisfaction by LSOA — England 2025">
+<meta property="og:description" content="Interactive map of GP patient satisfaction across England, weighted by practice registration share, at LSOA resolution.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A9%BA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css"/>
+<script src="vendor/leaflet/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Arial,sans-serif;height:100vh;display:flex;flex-direction:column;background:#1a1a2e}
+#header{background:#1a1a2e;color:#fff;padding:11px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;border-bottom:1px solid #2d2d4e;gap:12px}
+#header h1{font-size:1.05rem;font-weight:700}
+#header p{font-size:.72rem;opacity:.6;margin-top:2px}
+#header-right{display:flex;align-items:center;gap:14px;flex-shrink:0}
+#header-hint{font-size:.68rem;color:rgba(255,255,255,.35);white-space:nowrap}
+.hdr-btn{font-size:.72rem;color:rgba(255,255,255,.75);background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:6px 11px;cursor:pointer;
+  white-space:nowrap;transition:background .15s}
+.hdr-btn:hover{background:rgba(255,255,255,.16);color:#fff}
+#layout{display:flex;flex:1;overflow:hidden;position:relative}
+#map{flex:1;position:relative}
+#loading{position:absolute;inset:0;background:rgba(26,26,46,.96);z-index:9000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff}
+.spin{width:36px;height:36px;border:3px solid rgba(255,255,255,.15);border-top-color:#a6d96a;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#loading p{font-size:.82rem;opacity:.75}
+#loading-bar-bg{width:200px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#loading-bar{height:100%;width:0%;background:#a6d96a;transition:width .15s}
+#loading.err p{color:#f46d43;opacity:1;max-width:280px;text-align:center;line-height:1.4}
+/* Info panel — bottom left */
+#info-panel{position:absolute;bottom:20px;left:14px;z-index:800;
+  background:rgba(10,10,24,.92);border:1px solid rgba(255,255,255,.12);
+  border-radius:10px;padding:13px 16px;min-width:230px;max-width:270px;
+  box-shadow:0 6px 24px rgba(0,0,0,.5);display:none;color:#fff}
+#info-panel .ip-name{font-size:.80rem;font-weight:700;margin-bottom:2px;color:#e8e8e8}
+#info-panel .ip-code{font-size:.68rem;color:rgba(255,255,255,.45);margin-bottom:9px}
+#info-panel .ip-big{font-size:2rem;font-weight:800;line-height:1}
+#info-panel .ip-label{font-size:.68rem;color:rgba(255,255,255,.5);margin-bottom:9px;margin-top:1px}
+#info-panel .ip-bar-bg{background:rgba(255,255,255,.12);border-radius:4px;height:6px;margin-bottom:10px}
+#info-panel .ip-bar{height:6px;border-radius:4px;transition:width .2s}
+#info-panel .ip-reg{font-size:.70rem;color:rgba(255,255,255,.45);border-top:1px solid rgba(255,255,255,.1);padding-top:7px}
+#info-panel .ip-nat{font-size:.68rem;color:rgba(255,255,255,.4);margin-top:2px}
+#info-panel .ip-close{display:none}
+/* Legend — top right */
+#legend{position:absolute;top:14px;right:14px;z-index:800;
+  background:rgba(10,10,24,.92);border:1px solid rgba(255,255,255,.12);
+  border-radius:10px;padding:13px 15px;box-shadow:0 4px 18px rgba(0,0,0,.4);min-width:172px}
+#legend h3{font-size:.68rem;font-weight:700;color:rgba(255,255,255,.6);
+  text-transform:uppercase;letter-spacing:.06em;margin-bottom:9px}
+.leg-row{display:flex;align-items:center;gap:7px;margin-bottom:3px;font-size:.74rem;color:#d0d0d0}
+.leg-sw{width:16px;height:11px;border-radius:2px;flex-shrink:0}
+.leg-nat{display:flex;align-items:center;gap:6px;margin-top:9px;
+  padding-top:8px;border-top:1px solid rgba(255,255,255,.1);font-size:.68rem;color:rgba(255,255,255,.45)}
+.leg-nat-line{width:18px;height:2px;background:#fff;opacity:.5}
+/* Stats bar — top left */
+#stats-bar{position:absolute;top:14px;left:14px;z-index:800;
+  background:rgba(10,10,24,.92);border:1px solid rgba(255,255,255,.12);
+  border-radius:10px;padding:11px 14px;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+#stats-bar .sb-title{font-size:.66rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.06em;color:rgba(255,255,255,.45);margin-bottom:6px}
+.sb-row{display:flex;justify-content:space-between;align-items:baseline;gap:18px;margin-bottom:2px}
+.sb-lbl{font-size:.72rem;color:rgba(255,255,255,.5)}
+.sb-val{font-size:.82rem;font-weight:700;color:#a6d96a}
+.sb-val.red{color:#f46d43}
+/* About panel (modal) */
+#about-overlay{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:2000;display:none;
+  align-items:center;justify-content:center;padding:20px}
+#about-panel{background:#151527;border:1px solid rgba(255,255,255,.12);border-radius:14px;
+  max-width:560px;width:100%;max-height:82vh;overflow-y:auto;padding:26px 28px;color:#e6e6ee;
+  box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#about-panel h2{font-size:1.05rem;margin-bottom:14px;color:#fff}
+#about-panel h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:#a6d96a;
+  margin:18px 0 6px}
+#about-panel p,#about-panel li{font-size:.83rem;line-height:1.55;color:rgba(230,230,238,.85)}
+#about-panel ul{padding-left:18px;margin-top:4px}
+#about-panel a{color:#8ecbe6}
+#about-panel .close-btn{float:right;background:none;border:none;color:rgba(255,255,255,.5);
+  font-size:1.1rem;cursor:pointer;line-height:1}
+#about-panel .close-btn:hover{color:#fff}
+#about-panel .credit{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1);
+  font-size:.74rem;color:rgba(255,255,255,.45)}
+/* Mobile */
+@media (max-width:680px){
+  #header{padding:9px 12px}
+  #header h1{font-size:.88rem}
+  #header p{display:none}
+  #header-hint{display:none}
+  #stats-bar{padding:8px 10px;min-width:0}
+  #stats-bar .sb-title{margin-bottom:4px}
+  .sb-row{gap:10px}
+  #legend{padding:9px 11px;min-width:0;max-width:132px}
+  #legend h3{margin-bottom:6px}
+  #info-panel{left:10px;right:10px;bottom:10px;max-width:none;min-width:0}
+  #about-panel{padding:20px 18px;max-height:88vh}
+}
+</style>
+</head>
+<body>
+<div id="header">
+  <div><h1>GP Satisfaction by LSOA — England</h1>
+  <p>GP Patient Survey 2025 &middot; % rating their practice Good or Very Good &middot; weighted by registration share &middot; 33,755 LSOAs</p></div>
+  <div id="header-right">
+    <div id="header-hint">Hover an LSOA for details</div>
+    <button class="hdr-btn" id="about-btn" type="button">About &amp; methodology</button>
+  </div>
+</div>
+<div id="layout"><div id="map">
+  <div id="loading">
+    <div class="spin"></div>
+    <p id="loading-text">Loading LSOA boundaries&hellip;</p>
+    <div id="loading-bar-bg"><div id="loading-bar"></div></div>
+  </div>
+  <div id="info-panel">
+    <div class="ip-name" id="ip-name"></div>
+    <div class="ip-code" id="ip-code"></div>
+    <div class="ip-big" id="ip-big"></div>
+    <div class="ip-label">rated their GP practice Good or Very Good</div>
+    <div class="ip-bar-bg"><div class="ip-bar" id="ip-bar"></div></div>
+    <div class="ip-reg" id="ip-reg"></div>
+    <div class="ip-nat" id="ip-nat"></div>
+  </div>
+  <div id="stats-bar">
+    <div class="sb-title">England summary</div>
+    <div class="sb-row"><span class="sb-lbl">National average</span><span class="sb-val">75.4%</span></div>
+    <div class="sb-row"><span class="sb-lbl">LSOAs above 85%</span><span class="sb-val" id="sb-hi"></span></div>
+    <div class="sb-row"><span class="sb-lbl">LSOAs below 67%</span><span class="sb-val red" id="sb-lo"></span></div>
+  </div>
+  <div id="legend">
+    <h3>% Good or Very Good</h3>
+    <div id="leg-items"></div>
+    <div class="leg-nat"><div class="leg-nat-line"></div><span>National avg 75.4%</span></div>
+    <div style="font-size:.62rem;color:rgba(255,255,255,.25);margin-top:8px;line-height:1.4">
+      Source: GP Patient Survey 2025<br>Weighted by LSOA registration share
+    </div>
+  </div>
+</div></div>
+
+<div id="about-overlay">
+  <div id="about-panel">
+    <button class="close-btn" id="about-close" type="button" aria-label="Close">&times;</button>
+    <h2>About this map</h2>
+    <p>This map shows, for every one of England's 33,755 Lower Layer Super Output Areas (LSOAs, each ~1,500 residents), the share of patients who rated their GP practice "Good" or "Very Good" in the 2025 GP Patient Survey. Since the survey is reported per <em>practice</em> rather than per area, each LSOA's score is a registration-weighted average across every practice serving that area &mdash; if an LSOA's residents are split across three practices, each practice's score contributes in proportion to how many of that LSOA's registered patients it serves.</p>
+
+    <h3>Data sources</h3>
+    <ul>
+      <li>NHS England / Ipsos, <em>GP Patient Survey 2025</em> &mdash; practice-level results (weighted)</li>
+      <li>NHS England, <em>GP Registered Patients by LSOA</em>, April 2026 extract &mdash; practice&ndash;LSOA registration shares</li>
+      <li>ONS Open Geography Portal &mdash; LSOA (December 2021) boundaries. Contains OS data &copy; Crown copyright and database right, and National Statistics data &copy; Crown copyright</li>
+    </ul>
+
+    <h3>What tends to move satisfaction</h3>
+    <p>A companion analysis modelled LSOA-level satisfaction against the seven domains of the Index of Multiple Deprivation 2025 using OLS, Random Forest and XGBoost. Area deprivation explains only a modest 10&ndash;16% of the variance in satisfaction &mdash; income, education and crime deprivation are the strongest (still partial) predictors, and higher deprivation is consistently associated with lower satisfaction, by roughly 2.5 points from the least to the most deprived areas. The rest of the variation reflects things this dataset can't see directly: practice-level quality, appointment availability, continuity of care, and local demographics.</p>
+
+    <h3>Limitations</h3>
+    <ul>
+      <li>Scores are area-level averages, not individual patient experiences (ecological inference)</li>
+      <li>Practices serving multiple LSOAs smooth out local variation</li>
+      <li>Survey response rates are lower in deprived urban areas, which can attenuate observed gradients</li>
+    </ul>
+
+    <div class="credit">Built by Chris Davis &middot; <a href="https://github.com/" id="repo-link" target="_blank" rel="noopener">source &amp; methodology on GitHub</a></div>
+  </div>
+</div>
+
+<script>
+const BREAKS=[0,60,67,73,79,85,91,101];
+const COLOURS=["#d73027","#f46d43","#fdae61","#fee08b","#a6d96a","#4dac26","#1a6b1a"];
+const CLABELS=["< 60%","60–67%","67–73%","73–79%","79–85%","85–91%","> 91%"];
+const NAT=75.4;
+
+function getCol(v){
+  if(v===null||v===undefined)return'rgba(255,255,255,0.06)';
+  for(let i=BREAKS.length-2;i>=0;i--)if(v>=BREAKS[i])return COLOURS[i];
+  return COLOURS[0];
+}
+
+// Legend (doesn't depend on data load, render immediately)
+const legEl=document.getElementById('leg-items');
+CLABELS.forEach((lbl,i)=>{
+  const row=document.createElement('div');row.className='leg-row';
+  row.innerHTML=`<div class="leg-sw" style="background:${COLOURS[i]}"></div><span>${lbl}</span>`;
+  legEl.appendChild(row);
+});
+const noRow=document.createElement('div');noRow.className='leg-row';
+noRow.innerHTML='<div class="leg-sw" style="background:rgba(255,255,255,.08)"></div><span style="color:rgba(255,255,255,.3)">No data</span>';
+legEl.appendChild(noRow);
+
+// About modal
+const aboutBtn=document.getElementById('about-btn');
+const aboutOverlay=document.getElementById('about-overlay');
+const aboutClose=document.getElementById('about-close');
+aboutBtn.addEventListener('click',()=>aboutOverlay.style.display='flex');
+aboutClose.addEventListener('click',()=>aboutOverlay.style.display='none');
+aboutOverlay.addEventListener('click',(e)=>{if(e.target===aboutOverlay)aboutOverlay.style.display='none';});
+
+// Map (base layer shows immediately, boundary data streams in after)
+const map=L.map('map',{zoomSnap:0.5,zoomDelta:0.5,zoomControl:false}).setView([52.8,-1.5],6.5);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a> &middot; Boundaries: ONS Open Geography Portal',
+  subdomains:'abcd',maxZoom:18
+}).addTo(map);
+
+const panel=document.getElementById('info-panel');
+let geojsonLayer;
+let SAT=null;
+
+function featureStyle(feat){
+  const d=SAT[feat.properties.c];
+  const v=d?d[0]:null;
+  return{fillColor:getCol(v),weight:0.25,color:'rgba(255,255,255,0.08)',fillOpacity:v!==null?0.85:0.15};
+}
+
+function showInfo(feat,target){
+  const code=feat.properties.c, name=feat.properties.n;
+  const d=SAT[code];
+  target.setStyle({weight:1.6,color:'#fff',fillOpacity:0.95});
+  if(!L.Browser.ie&&!L.Browser.opera&&!L.Browser.edge)target.bringToFront();
+  if(d){
+    const [sat,reg]=d;
+    const diff=sat-NAT;
+    const col=getCol(sat);
+    document.getElementById('ip-name').textContent=name;
+    document.getElementById('ip-code').textContent=code;
+    document.getElementById('ip-big').textContent=sat.toFixed(1)+'%';
+    document.getElementById('ip-big').style.color=col;
+    document.getElementById('ip-bar').style.width=sat+'%';
+    document.getElementById('ip-bar').style.background=col;
+    document.getElementById('ip-reg').textContent=`${reg.toLocaleString()} registered patients`;
+    const diffStr=(diff>=0?'+':'')+diff.toFixed(1)+'% vs national avg';
+    document.getElementById('ip-nat').textContent=diffStr;
+    document.getElementById('ip-nat').style.color=diff>=0?'rgba(166,217,106,.7)':'rgba(247,109,67,.7)';
+    panel.style.display='block';
+  }
+}
+function onHover(e){ showInfo(e.target.feature,e.target); }
+function onOut(e){ geojsonLayer.resetStyle(e.target); panel.style.display='none'; }
+// Touch devices don't fire hover — tap to show, tap elsewhere on the map to hide
+function onClick(e){ showInfo(e.target.feature,e.target); L.DomEvent.stopPropagation(e); }
+map.on('click',()=>{ if(geojsonLayer){ panel.style.display='none'; } });
+
+// --- Load boundary + satisfaction data with a real progress bar, then render ---
+const loadingEl=document.getElementById('loading');
+const loadingText=document.getElementById('loading-text');
+const loadingBar=document.getElementById('loading-bar');
+
+async function fetchWithProgress(url, onProgress){
+  const res=await fetch(url);
+  if(!res.ok) throw new Error(`${url} — HTTP ${res.status}`);
+  const total=Number(res.headers.get('content-length'))||0;
+  if(!res.body || !total){ return res.json(); } // fallback: no streaming progress available
+  const reader=res.body.getReader();
+  let received=0;
+  const chunks=[];
+  while(true){
+    const {done,value}=await reader.read();
+    if(done)break;
+    chunks.push(value);
+    received+=value.length;
+    onProgress(received/total);
+  }
+  const blob=new Blob(chunks);
+  return JSON.parse(await blob.text());
+}
+
+let boundaryProgress=0, satProgress=0;
+function updateProgress(){
+  const pct=Math.round(((boundaryProgress*0.9)+(satProgress*0.1))*100);
+  loadingBar.style.width=pct+'%';
+}
+
+Promise.all([
+  fetchWithProgress('data/lsoa_boundaries.json', p=>{boundaryProgress=p;updateProgress();}),
+  fetchWithProgress('data/lsoa_satisfaction.json', p=>{satProgress=p;updateProgress();})
+]).then(([GEOJSON, satData])=>{
+  SAT=satData;
+  const vals=Object.values(SAT).map(d=>d[0]);
+  document.getElementById('sb-hi').textContent=(vals.filter(v=>v>=85).length).toLocaleString();
+  document.getElementById('sb-lo').textContent=(vals.filter(v=>v<67).length).toLocaleString();
+
+  loadingText.textContent='Rendering map…';
+  requestAnimationFrame(()=>setTimeout(()=>{
+    geojsonLayer=L.geoJSON(GEOJSON,{
+      renderer:L.canvas({padding:0.5}),
+      style:featureStyle,
+      onEachFeature:(feat,layer)=>layer.on({mouseover:onHover,mouseout:onOut,click:onClick})
+    }).addTo(map);
+    loadingEl.style.display='none';
+  },30));
+}).catch(err=>{
+  console.error(err);
+  loadingEl.classList.add('err');
+  document.querySelector('#loading .spin').style.display='none';
+  loadingBar.parentElement.style.display='none';
+  loadingText.textContent='Could not load map data. Please refresh, or check your connection. ('+err.message+')';
+});
+</script>
+</body>
+</html>
