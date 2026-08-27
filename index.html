@@ -11,6 +11,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A9%BA%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css"/>
 <script src="vendor/leaflet/leaflet.js"></script>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css"/>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="vendor/maplibre/leaflet-maplibre-gl.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Segoe UI',Arial,sans-serif;height:100vh;display:flex;flex-direction:column;background:#1a1a2e}
@@ -163,7 +166,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;height:100vh;display:flex;flex-dire
       <li>Survey response rates are lower in deprived urban areas, which can attenuate observed gradients</li>
     </ul>
 
-    <div class="credit">Built by Chris Davis &middot; <a href="https://github.com/" id="repo-link" target="_blank" rel="noopener">source &amp; methodology on GitHub</a></div>
+    <div class="credit">Built by Chris Davis &middot; <a href="https://github.com/12snek/gp-satisfaction-map" id="repo-link" target="_blank" rel="noopener">source &amp; methodology on GitHub</a></div>
   </div>
 </div>
 
@@ -201,10 +204,13 @@ aboutOverlay.addEventListener('click',(e)=>{if(e.target===aboutOverlay)aboutOver
 // Map (base layer shows immediately, boundary data streams in after)
 const map=L.map('map',{zoomSnap:0.5,zoomDelta:0.5,zoomControl:false}).setView([52.8,-1.5],6.5);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
-  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a> &middot; Boundaries: ONS Open Geography Portal',
-  subdomains:'abcd',maxZoom:18
+// Free, unlimited, no-API-key vector basemap (OpenFreeMap's "dark" style — a
+// direct descendant of the original open-source CARTO Dark Matter cartography).
+L.maplibreGL({
+  style:'https://tiles.openfreemap.org/styles/dark',
+  attributionControl:false
 }).addTo(map);
+map.attributionControl.addAttribution('Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &middot; Style: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &middot; Boundaries: ONS Open Geography Portal');
 
 const panel=document.getElementById('info-panel');
 let geojsonLayer;

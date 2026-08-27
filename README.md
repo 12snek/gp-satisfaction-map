@@ -2,7 +2,7 @@
 
 An interactive choropleth map of GP patient satisfaction across all 33,755 Lower
 Layer Super Output Areas (LSOAs) in England, built from the NHS GP Patient
-Survey 2025. Live at: **<!-- TODO: add live URL once deployed -->**
+Survey 2025. Live at: **https://12snek.github.io/gp-satisfaction-map/**
 
 ![screenshot](screenshot.png)
 
@@ -37,8 +37,15 @@ Static site, no build step, no backend:
 - Boundary geometry and satisfaction scores are separate JSON files fetched
   at runtime (`data/`), rendered with `L.canvas()` for performance across
   ~33.8k polygons, with a real loading-progress indicator on first paint
-- CARTO dark basemap tiles (free, unauthenticated) — swap the `tileLayer` URL
-  in `index.html` for any other XYZ raster source if this ever changes terms
+- Basemap: [MapLibre GL JS](https://maplibre.org/) 4.7.1 + the
+  [`@maplibre/maplibre-gl-leaflet`](https://github.com/maplibre/maplibre-gl-leaflet)
+  binding (both vendored in `vendor/maplibre/`), rendering
+  [OpenFreeMap](https://openfreemap.org/)'s `dark` vector style — genuinely
+  free, unlimited, no API key, no signup. (CARTO's raster basemaps, used
+  originally, now require a free API key; OpenFreeMap's style is a
+  descendant of the same open-source Positron/Dark Matter cartography CARTO
+  used before that change.) Swap the `style` URL in `index.html` for any
+  other MapLibre-compatible style if you ever want a different look.
 
 ## Running locally
 
